@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chess Trainer</title>
+<meta name="theme-color" content="#0f0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0f0f1a;--surface:#1a1a2e;--surface2:#252547;--border:#333;
+  --primary:#4caf50;--accent:#ff6b6b;--gold:#ffd700;--blue:#5b9bd5;
+  --text:#e8e8e8;--text2:#999;--text3:#666;
+  --board-light:#f0d9b5;--board-dark:#b58863;
+  --sel:#f6f669;--last:#cdd26a;--legal:rgba(0,0,0,.25);
+  --check:#ff6b6b;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#app{height:100%;display:flex;flex-direction:column}
+.screen{flex:1;width:100%;max-width:560px;margin:0 auto;overflow-y:auto;padding:16px;padding-bottom:80px;display:none}
+.screen.active{display:block}
+
+/* Nav */
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--surface);border-top:1px solid var(--border);z-index:100;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:none;color:var(--text3);padding:10px 0 8px;font-size:.7rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;transition:color .2s}
+nav button.active{color:var(--primary)}
+nav button .icon{font-size:1.4rem}
+
+/* Header bar */
+.header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.header h1{font-size:1.3rem;font-weight:700}
+.stats-row{display:flex;gap:16px;font-size:.85rem}
+.stats-row .stat{display:flex;align-items:center;gap:4px}
+.streak{color:var(--gold)}
+.xp{color:var(--primary)}
+
+/* Unit cards */
+.unit{background:var(--surface);border-radius:16px;padding:20px;margin-bottom:16px;cursor:pointer;transition:transform .15s,box-shadow .15s;border:1px solid var(--border)}
+.unit:active{transform:scale(.98)}
+.unit.locked{opacity:.5;pointer-events:none}
+.unit-top{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.unit-icon{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:1.8rem}
+.unit-info{flex:1}
+.unit-info h3{font-size:1rem;margin-bottom:2px}
+.unit-info p{font-size:.8rem;color:var(--text2)}
+.progress-bar{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;background:var(--primary);border-radius:3px;transition:width .3s}
+.unit-lock{font-size:1.3rem;color:var(--text3)}
+
+/* Lesson list */
+.lesson-item{background:var(--surface);border-radius:12px;padding:16px;margin-bottom:10px;display:flex;align-items:center;gap:12px;cursor:pointer;border:1px solid var(--border)}
+.lesson-item:active{background:var(--surface2)}
+.lesson-item.done{border-color:var(--primary)}
+.lesson-dot{width:36px;height:36px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:.9rem;flex-shrink:0}
+.lesson-item.done .lesson-dot{background:var(--primary);color:#fff}
+.lesson-info{flex:1}
+.lesson-info h4{font-size:.95rem}
+.lesson-info p{font-size:.75rem;color:var(--text2)}
+.back-btn{background:none;border:none;color:var(--text2);font-size:.9rem;cursor:pointer;padding:8px 0;margin-bottom:12px;display:flex;align-items:center;gap:4px}
+
+/* Puzzle screen */
+.puzzle-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.hearts{display:flex;gap:4px;font-size:1.1rem}
+.heart{color:var(--accent)}
+.heart.empty{opacity:.3}
+.puzzle-progress{height:4px;background:var(--surface2);border-radius:2px;margin-bottom:16px}
+.puzzle-progress-fill{height:100%;background:var(--primary);border-radius:2px;transition:width .4s}
+.puzzle-msg{text-align:center;padding:12px;font-size:.95rem;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px}
+.puzzle-msg.correct{color:var(--primary)}
+.puzzle-msg.wrong{color:var(--accent)}
+.hint-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text2);padding:8px 20px;border-radius:20px;cursor:pointer;font-size:.85rem;margin-top:8px}
+.hint-btn:disabled{opacity:.4}
+
+/* Board */
+.board-wrap{display:flex;justify-content:center;margin:8px 0}
+.board{display:grid;grid-template-columns:repeat(8,1fr);width:min(88vw,420px);aspect-ratio:1/1;border-radius:4px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.4);user-select:none;-webkit-user-select:none}
+.sq{border:0;padding:0;min-width:0;min-height:0;overflow:hidden;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:min(10vw,46px);cursor:pointer;position:relative;transition:background .15s}
+.sq.light{background:var(--board-light)}
+.sq.dark{background:var(--board-dark)}
+.sq.selected{background:var(--sel) !important}
+.sq.last-move{background:var(--last) !important}
+.sq.check{background:var(--check) !important}
+.sq.legal::after{content:'';position:absolute;width:28%;height:28%;border-radius:50%;background:var(--legal)}
+.sq.legal-capture::after{content:'';position:absolute;width:88%;height:88%;border-radius:50%;border:3px solid var(--legal);background:transparent}
+.sq .piece{pointer-events:none;line-height:1;font-family:'Apple Symbols','Segoe UI Symbol','DejaVu Sans',sans-serif}
+.sq .piece.white{color:#fff;-webkit-text-stroke:1.2px #222}
+.sq .piece.black{color:#1a1a1a}
+.sq:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.sq .coord{position:absolute;font-size:.55rem;font-weight:700;opacity:.6;pointer-events:none}
+.sq .coord.file{bottom:1px;right:3px}
+.sq .coord.rank{top:1px;left:3px}
+.sq.light .coord{color:#b58863}
+.sq.dark .coord{color:#f0d9b5}
+
+/* Bot cards */
+.bot-card{background:var(--surface);border-radius:14px;padding:16px;margin-bottom:12px;display:flex;align-items:center;gap:14px;cursor:pointer;border:1px solid var(--border);transition:transform .15s}
+.bot-card:active{transform:scale(.98)}
+.bot-avatar{font-size:2.4rem;width:52px;text-align:center}
+.bot-info{flex:1}
+.bot-info h3{font-size:1rem;margin-bottom:2px}
+.bot-info p{font-size:.8rem;color:var(--text2)}
+.bot-rating{font-size:.85rem;font-weight:700;color:var(--blue);padding:4px 10px;background:var(--surface2);border-radius:8px}
+
+/* Game screen */
+.game-top,.game-bottom{display:flex;align-items:center;gap:10px;padding:8px 12px}
+.player-name{font-size:.9rem;font-weight:600;flex:1}
+.player-icon{font-size:1.6rem}
+.game-status{text-align:center;padding:10px;font-size:.95rem;font-weight:600}
+.game-buttons{display:flex;gap:10px;justify-content:center;margin-top:12px}
+.game-buttons button{padding:10px 24px;border-radius:10px;border:none;font-size:.9rem;cursor:pointer;font-weight:600}
+.btn-resign{background:var(--surface2);color:var(--accent)}
+.btn-new{background:var(--primary);color:#fff}
+.btn-rematch{background:var(--surface2);color:var(--text)}
+.eval-bar{width:20px;background:#333;border-radius:3px;overflow:hidden;position:relative;margin-right:4px}
+.eval-fill{position:absolute;bottom:0;width:100%;background:#fff;transition:height .5s}
+.thinking{display:inline-block;animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* Profile */
+.profile-card{background:var(--surface);border-radius:16px;padding:24px;text-align:center;margin-bottom:16px;border:1px solid var(--border)}
+.profile-level{font-size:3rem;font-weight:800;color:var(--primary)}
+.profile-label{font-size:.8rem;color:var(--text2);margin-top:4px}
+.profile-xp{font-size:1.1rem;margin-top:8px}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.stat-box{background:var(--surface);border-radius:12px;padding:16px;text-align:center;border:1px solid var(--border)}
+.stat-box .val{font-size:1.6rem;font-weight:700}
+.stat-box .label{font-size:.75rem;color:var(--text2);margin-top:4px}
+
+/* XP popup */
+.xp-popup{position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);font-size:2rem;font-weight:800;color:var(--primary);pointer-events:none;animation:floatUp .8s forwards;z-index:200}
+@keyframes floatUp{0%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-120%) scale(1.3)}}
+
+/* Celebration overlay */
+.celebration{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.7);z-index:150;animation:fadeIn .3s}
+.celebration h2{font-size:1.8rem;margin-bottom:8px}
+.celebration p{font-size:1rem;color:var(--text2);margin-bottom:20px}
+.celebration button{padding:12px 32px;border-radius:12px;border:none;background:var(--primary);color:#fff;font-size:1rem;font-weight:600;cursor:pointer}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* Loading */
+.loading{text-align:center;padding:40px;color:var(--text2)}
+.spinner{display:inline-block;width:32px;height:32px;border:3px solid var(--surface2);border-top-color:var(--primary);border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Misc */
+.empty-state{text-align:center;padding:60px 20px;color:var(--text2)}
+.empty-state .big{font-size:3rem;margin-bottom:12px}
+.badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:.7rem;font-weight:600;margin-left:6px}
+.badge-new{background:var(--primary);color:#fff}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="s-home" class="screen active"></div>
+  <div id="s-lessons" class="screen"></div>
+  <div id="s-puzzle" class="screen"></div>
+  <div id="s-bots" class="screen"></div>
+  <div id="s-game" class="screen"></div>
+  <div id="s-profile" class="screen"></div>
+  <nav>
+    <button data-tab="home" class="active"><span class="icon">&#9819;</span>Learn</button>
+    <button data-tab="bots"><span class="icon">&#9822;</span>Play</button>
+    <button data-tab="profile"><span class="icon">&#9734;</span>Profile</button>
+  </nav>
+</div>
+
+<script src="puzzles.js"></script>
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════
+//  CHESS ENGINE (zero dependencies)
+// ═══════════════════════════════════════════
+
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+function parseFEN(fen) {
+  const p = fen.split(' ');
+  const board = p[0].split('/').map(rank => {
+    const row = [];
+    for (const ch of rank) {
+      if (ch >= '1' && ch <= '8') for (let i = 0; i < +ch; i++) row.push(null);
+      else row.push(ch);
+    }
+    return row;
+  });
+  return { board, turn: p[1]||'w', castling: p[2]||'-', ep: p[3]||'-', half: +(p[4]||0), full: +(p[5]||1) };
+}
+
+function toFEN(s) {
+  const ranks = s.board.map(row => {
+    let r = '', e = 0;
+    for (const c of row) { if (!c) e++; else { if (e) { r += e; e = 0; } r += c; } }
+    if (e) r += e;
+    return r;
+  });
+  return `${ranks.join('/')} ${s.turn} ${s.castling||'-'} ${s.ep||'-'} ${s.half} ${s.full}`;
+}
+
+const isW = c => c && c >= 'A' && c <= 'Z';
+const isB = c => c && c >= 'a' && c <= 'z';
+const own = (c, t) => t === 'w' ? isW(c) : isB(c);
+const enemy = (c, t) => c && !own(c, t);
+const inBounds = (r, f) => r >= 0 && r < 8 && f >= 0 && f < 8;
+const KNIGHT_D = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+const KING_D = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const BISHOP_D = [[-1,-1],[-1,1],[1,-1],[1,1]];
+const ROOK_D = [[-1,0],[1,0],[0,-1],[0,1]];
+const QUEEN_D = [...BISHOP_D,...ROOK_D];
+
+function attacked(board, r, f, by) {
+  // Knight
+  for (const [dr,df] of KNIGHT_D) {
+    const ar=r+dr, af=f+df;
+    if (inBounds(ar,af)) { const p=board[ar][af]; if (p && own(p,by) && p.toLowerCase()==='n') return true; }
+  }
+  // King
+  for (const [dr,df] of KING_D) {
+    const ar=r+dr, af=f+df;
+    if (inBounds(ar,af)) { const p=board[ar][af]; if (p && own(p,by) && p.toLowerCase()==='k') return true; }
+  }
+  // Pawn
+  const pd = by === 'w' ? 1 : -1;
+  for (const df of [-1,1]) {
+    const ar=r+pd, af=f+df;
+    if (inBounds(ar,af)) { const p=board[ar][af]; if (p && own(p,by) && p.toLowerCase()==='p') return true; }
+  }
+  // Sliding (bishop/queen diags)
+  for (const [dr,df] of BISHOP_D) {
+    let ar=r+dr, af=f+df;
+    while (inBounds(ar,af)) {
+      const p=board[ar][af];
+      if (p) { if (own(p,by) && (p.toLowerCase()==='b'||p.toLowerCase()==='q')) return true; break; }
+      ar+=dr; af+=df;
+    }
+  }
+  // Sliding (rook/queen straight)
+  for (const [dr,df] of ROOK_D) {
+    let ar=r+dr, af=f+df;
+    while (inBounds(ar,af)) {
+      const p=board[ar][af];
+      if (p) { if (own(p,by) && (p.toLowerCase()==='r'||p.toLowerCase()==='q')) return true; break; }
+      ar+=dr; af+=df;
+    }
+  }
+  return false;
+}
+
+function findKing(board, color) {
+  const k = color === 'w' ? 'K' : 'k';
+  for (let r=0;r<8;r++) for (let f=0;f<8;f++) if (board[r][f]===k) return [r,f];
+  return null;
+}
+
+function pseudoMoves(s) {
+  const { board, turn, castling, ep } = s;
+  const moves = [];
+  const opp = turn==='w'?'b':'w';
+  for (let r=0;r<8;r++) for (let f=0;f<8;f++) {
+    const pc = board[r][f];
+    if (!pc || !own(pc,turn)) continue;
+    const t = pc.toLowerCase();
+
+    if (t==='p') {
+      const dir = turn==='w'?-1:1, start = turn==='w'?6:1, promo = turn==='w'?0:7;
+      const nr = r+dir;
+      if (inBounds(nr,f) && !board[nr][f]) {
+        if (nr===promo) for (const pr of ['q','r','b','n']) moves.push({fr:r,ff:f,tr:nr,tf:f,promo:turn==='w'?pr.toUpperCase():pr});
+        else {
+          moves.push({fr:r,ff:f,tr:nr,tf:f});
+          if (r===start && !board[r+2*dir][f]) moves.push({fr:r,ff:f,tr:r+2*dir,tf:f});
+        }
+      }
+      for (const df of [-1,1]) {
+        const nf=f+df;
+        if (!inBounds(nr,nf)) continue;
+        if (enemy(board[nr][nf],turn)) {
+          if (nr===promo) for (const pr of ['q','r','b','n']) moves.push({fr:r,ff:f,tr:nr,tf:nf,promo:turn==='w'?pr.toUpperCase():pr});
+          else moves.push({fr:r,ff:f,tr:nr,tf:nf});
+        }
+        if (ep!=='-') {
+          const ef=ep.charCodeAt(0)-97, er=8-+ep[1];
+          if (nr===er && nf===ef) moves.push({fr:r,ff:f,tr:nr,tf:nf,ep:true});
+        }
+      }
+    } else if (t==='n') {
+      for (const [dr,df] of KNIGHT_D) {
+        const tr=r+dr,tf=f+df;
+        if (inBounds(tr,tf) && !own(board[tr][tf],turn)) moves.push({fr:r,ff:f,tr,tf});
+      }
+    } else if (t==='k') {
+      for (const [dr,df] of KING_D) {
+        const tr=r+dr,tf=f+df;
+        if (inBounds(tr,tf) && !own(board[tr][tf],turn)) moves.push({fr:r,ff:f,tr,tf});
+      }
+      // Castling
+      const kr = turn==='w'?7:0;
+      if (r===kr && f===4) {
+        const inCheck = attacked(board,r,f,opp);
+        if (!inCheck) {
+          if (castling.includes(turn==='w'?'K':'k') && !board[r][5] && !board[r][6] && !attacked(board,r,5,opp))
+            moves.push({fr:r,ff:4,tr:r,tf:6,castle:'k'});
+          if (castling.includes(turn==='w'?'Q':'q') && !board[r][3] && !board[r][2] && !board[r][1] && !attacked(board,r,3,opp))
+            moves.push({fr:r,ff:4,tr:r,tf:2,castle:'q'});
+        }
+      }
+    } else {
+      const dirs = t==='b'?BISHOP_D:t==='r'?ROOK_D:QUEEN_D;
+      for (const [dr,df] of dirs) {
+        let tr=r+dr,tf=f+df;
+        while (inBounds(tr,tf)) {
+          if (own(board[tr][tf],turn)) break;
+          moves.push({fr:r,ff:f,tr,tf});
+          if (enemy(board[tr][tf],turn)) break;
+          tr+=dr; tf+=df;
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+function applyMove(s, m) {
+  const board = s.board.map(r=>[...r]);
+  let pc = board[m.fr][m.ff];
+  const captured = board[m.tr][m.tf];
+  board[m.fr][m.ff] = null;
+  if (m.promo) pc = m.promo;
+  board[m.tr][m.tf] = pc;
+  if (m.ep) board[m.fr][m.tf] = null;
+  if (m.castle==='k') { board[m.fr][7]=null; board[m.fr][5]=s.turn==='w'?'R':'r'; }
+  if (m.castle==='q') { board[m.fr][0]=null; board[m.fr][3]=s.turn==='w'?'R':'r'; }
+
+  let c = s.castling;
+  if (pc==='K') c=c.replace(/[KQ]/g,'');
+  if (pc==='k') c=c.replace(/[kq]/g,'');
+  if (m.fr===7&&m.ff===0) c=c.replace('Q','');
+  if (m.fr===7&&m.ff===7) c=c.replace('K','');
+  if (m.fr===0&&m.ff===0) c=c.replace('q','');
+  if (m.fr===0&&m.ff===7) c=c.replace('k','');
+  if (m.tr===7&&m.tf===0) c=c.replace('Q','');
+  if (m.tr===7&&m.tf===7) c=c.replace('K','');
+  if (m.tr===0&&m.tf===0) c=c.replace('q','');
+  if (m.tr===0&&m.tf===7) c=c.replace('k','');
+  if (!c) c='-';
+
+  let ep = '-';
+  if (pc.toLowerCase()==='p' && Math.abs(m.tr-m.fr)===2) {
+    ep = String.fromCharCode(97+m.ff)+(8-((m.fr+m.tr)/2));
+  }
+
+  const isPawn = pc.toLowerCase()==='p';
+  return { board, turn:s.turn==='w'?'b':'w', castling:c, ep, half:isPawn||captured?0:s.half+1, full:s.full+(s.turn==='b'?1:0) };
+}
+
+function legalMoves(s) {
+  const opp = s.turn==='w'?'b':'w';
+  return pseudoMoves(s).filter(m => {
+    const ns = applyMove(s,m);
+    const kp = findKing(ns.board, s.turn);
+    return kp && !attacked(ns.board, kp[0], kp[1], opp);
+  });
+}
+
+function inCheck(s) {
+  const kp = findKing(s.board, s.turn);
+  return kp && attacked(s.board, kp[0], kp[1], s.turn==='w'?'b':'w');
+}
+function inCheckmate(s) { return inCheck(s) && legalMoves(s).length===0; }
+function inStalemate(s) { return !inCheck(s) && legalMoves(s).length===0; }
+function isCapture(s, m) { return !!(s.board[m.tr][m.tf] || m.ep); }
+function gameOver(s) { return legalMoves(s).length===0; }
+
+function sq2uci(r,f) { return String.fromCharCode(97+f)+(8-r); }
+function uci2sq(u) { return [8-+u[1], u.charCodeAt(0)-97]; }
+function move2uci(m) { return sq2uci(m.fr,m.ff)+sq2uci(m.tr,m.tf)+(m.promo?m.promo.toLowerCase():''); }
+function findMove(s, uci) {
+  return legalMoves(s).find(m => move2uci(m)===uci);
+}
+function movesFrom(s, r, f) {
+  return legalMoves(s).filter(m => m.fr===r && m.ff===f);
+}
+
+// ═══════════════════════════════════════════
+//  LESSON CONTENT
+// ═══════════════════════════════════════════
+
+// Opening lines: "uci" or "uci|note". Notes explain the learner's moves.
+const LINES = {
+  caro: { color:'b', lines:[
+    ['Advance Variation', ['e2e4','c7c6|1...c6 prepares ...d5, so you can fight for the centre with a pawn ready to recapture.','d2d4','d7d5|2...d5 hits the e4 pawn straight away. This is the whole idea of the Caro-Kann.','e4e5','c8f5|3...Bf5 brings the bishop out BEFORE playing ...e6. In the French Defense this piece gets stuck.','g1f3','e7e6|4...e6 builds a solid pawn chain and opens the other bishop.','f1e2','c6c5|5...c5 attacks the base of White\'s pawn chain on d4.']],
+    ['Classical Variation', ['e2e4','c7c6|1...c6 prepares ...d5.','d2d4','d7d5|2...d5 challenges the centre.','b1c3','d5e4|3...dxe4 trades your d-pawn for White\'s centre pawn.','c3e4','c8f5|4...Bf5 develops with tempo by attacking the knight.','e4g3','f5g6|5...Bg6 keeps the bishop on its good diagonal.','h2h4','h7h6|6...h6 gives the bishop a hole on h7. Otherwise h5 would trap it!','g1f3','b8d7|7...Nd7 stops White\'s knight from jumping to e5.']],
+    ['Exchange Variation', ['e2e4','c7c6|1...c6 prepares ...d5.','d2d4','d7d5|2...d5 challenges the centre.','e4d5','c6d5|3...cxd5 recaptures with the pawn and keeps a strong centre.','f1d3','b8c6|4...Nc6 develops and attacks the d4 pawn.','c2c3','g8f6|5...Nf6 develops and watches the e4 square.','c1f4','c8g4|6...Bg4 develops actively before ...e6 closes the diagonal.']],
+  ]},
+  italian: { color:'w', lines:[
+    ['Giuoco Pianissimo', ['e2e4|1.e4 takes space and opens your bishop and queen.','e7e5','g1f3|2.Nf3 develops and attacks e5.','b8c6','f1c4|3.Bc4 aims at f7, the weakest square in Black\'s camp.','f8c5','c2c3|4.c3 prepares to play d4 later.','g8f6','d2d3|5.d3 protects e4 and keeps everything solid.','d7d6','e1g1|6.O-O gets your king safe. Now you can build slowly.']],
+    ['Fried Liver Attack', ['e2e4|1.e4 takes the centre.','e7e5','g1f3|2.Nf3 attacks e5.','b8c6','f1c4|3.Bc4 aims at f7.','g8f6','f3g5|4.Ng5! attacks f7 a second time.','d7d5','e4d5|5.exd5 opens the centre.','f6d5','g5f7|6.Nxf7! gives up the knight to drag the king out.','e8f7','d1f3|7.Qf3+ checks the king AND attacks the d5 knight.','f7e6','b1c3|8.Nc3 piles up on the pinned knight. Black\'s king is stuck in the centre.']],
+    ['Two Knights: 5...Na5', ['e2e4|1.e4 takes the centre.','e7e5','g1f3|2.Nf3 attacks e5.','b8c6','f1c4|3.Bc4 aims at f7.','g8f6','f3g5|4.Ng5 attacks f7.','d7d5','e4d5|5.exd5 opens the centre.','c6a5','c4b5|6.Bb5+ saves the bishop with check.','c7c6','d5c6|7.dxc6 wins a pawn.','b7c6','b5d3|8.Bd3 retreats and protects your knight\'s way back through e4.']],
+  ]},
+  london: { color:'w', lines:[
+    ['Main Setup', ['d2d4|1.d4 takes the centre.','d7d5','c1f4|2.Bf4 is the London bishop. It comes out before e3 locks it in.','g8f6','e2e3|3.e3 supports d4 and opens the other bishop.','e7e6','g1f3|4.Nf3 develops and controls e5.','f8d6','f4g3|5.Bg3 keeps the bishop. If Black trades, you get the open h-file.','e8g8','f1d3|6.Bd3 points at the black king.','c7c5','c2c3|7.c3 completes the London pyramid: c3, d4, e3.','b8c6','b1d2|8.Nbd2 finishes development and supports e4 or Ne5.']],
+    ['Against ...c5 and ...Qb6', ['d2d4|1.d4 takes the centre.','d7d5','c1f4|2.Bf4 is the London bishop.','c7c5','e2e3|3.e3 supports d4.','b8c6','c2c3|4.c3 holds the centre together.','d8b6','d1b3|5.Qb3 protects b2 and offers a queen trade on your terms.']],
+    ['Against the King\'s Indian', ['d2d4|1.d4 takes the centre.','g8f6','c1f4|2.Bf4 is the London bishop.','g7g6','e2e3|3.e3 supports d4.','f8g7','g1f3|4.Nf3 develops and controls e5.','e8g8','f1e2|5.Be2 prepares to castle.','d7d6','h2h3|6.h3 gives your bishop a safe home on h2 if ...Nh5 comes.']],
+  ]},
+};
+
+// Each line is played twice: guided first, then from memory.
+function lineLesson(id, [name, moves], color) {
+  const base = { fen:START_FEN, color, moves:moves.map(m => m.split('|')[0]), notes:moves.map(m => m.split('|')[1]) };
+  return { id, name, puzzles:[{...base, learn:true}, base] };
+}
+function puzzleLesson(id, name, rows) {
+  return { id, name, puzzles:rows.map(([fen, moves]) => ({ fen, moves:moves.split(' '), color:fen.split(' ')[1]==='w'?'b':'w' })) };
+}
+function openingUnit(id, name, desc, icon, color) {
+  const o = LINES[id];
+  return { id, name, desc, icon, color, open:true, lessons:[
+    ...o.lines.map((l, i) => lineLesson('line'+(i+1), l, o.color)),
+    ...PUZZLES.openings[id].map((rows, i) => puzzleLesson('p'+(i+1), `Puzzles from real games ${i+1}`, rows)),
+  ]};
+}
+function tacticUnit(id, name, desc, icon, color) {
+  return { id, name, desc, icon, color, lessons:PUZZLES.tactics[id].map((rows, i) => puzzleLesson('l'+(i+1), `Level ${i+1}`, rows)) };
+}
+
+const UNITS = [
+  openingUnit('caro', 'Caro-Kann Defense', 'A solid answer to 1.e4 for Black', '♟', '#1abc9c'),
+  openingUnit('italian', 'Italian Game', 'Attack f7 from move three', '♝', '#e67e22'),
+  openingUnit('london', 'London System', 'One easy setup against everything', '♜', '#5b9bd5'),
+  tacticUnit('mate1', 'Mate in 1', 'Deliver checkmate in one move', '♛', '#e74c3c'),
+  tacticUnit('forks', 'Forks', 'Attack two pieces at once', '♞', '#3498db'),
+  tacticUnit('pins', 'Pins', 'Freeze a piece in place', '♝', '#9b59b6'),
+  tacticUnit('skewers', 'Skewers', 'Hit the piece hiding behind', '♜', '#2ecc71'),
+  tacticUnit('discovered', 'Discovered Attacks', 'Move one piece, attack with another', '♝', '#f1c40f'),
+  tacticUnit('mate2', 'Mate in 2', 'Force checkmate in two moves', '♚', '#ff6b6b'),
+];
+
+// ═══════════════════════════════════════════
+//  BOT DATA
+// ═══════════════════════════════════════════
+
+// Stockfish's lowest skill still beats beginners, so weaker bots also play a random move at the `blunder` rate.
+const BOTS = [
+  {id:'pawn', name:'Pawnie', emoji:'🐣', rating:400, desc:'Just learning the rules', depth:1, skill:0, blunder:.45},
+  {id:'knight', name:'Charlie', emoji:'🐴', rating:800, desc:'Casual player, makes some mistakes', depth:2, skill:0, blunder:.2},
+  {id:'bishop', name:'Elena', emoji:'🦊', rating:1200, desc:'Knows the basics well', depth:4, skill:3, blunder:.05},
+  {id:'rook', name:'Viktor', emoji:'🐻', rating:1600, desc:'Strong club player', depth:6, skill:8, blunder:0},
+  {id:'queen', name:'Sofia', emoji:'🦅', rating:2000, desc:'Expert level, very tactical', depth:10, skill:14, blunder:0},
+  {id:'king', name:'Magnus Bot', emoji:'🐉', rating:2500, desc:'Full-strength Stockfish, good luck!', depth:18, skill:20, blunder:0},
+];
+
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+
+const LS_KEY = 'chess-trainer-v1';
+let state;
+
+function loadState() {
+  try { state = JSON.parse(localStorage.getItem(LS_KEY)); } catch {}
+  if (!state) state = {};
+  state.xp = state.xp || 0;
+  state.streak = state.streak || 0;
+  state.lastDay = state.lastDay || '';
+  state.solved = state.solved || {};
+  state.botWins = state.botWins || {};
+  state.gamesPlayed = state.gamesPlayed || 0;
+  state.puzzlesSolved = state.puzzlesSolved || 0;
+  updateStreak();
+}
+
+function saveState() { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+
+function dayKey(offset = 0) { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString('en-CA'); }
+
+function updateStreak() {
+  const today = dayKey();
+  if (state.lastDay === today) return;
+  const yesterday = dayKey(-1);
+  if (state.lastDay !== yesterday) state.streak = 0;
+}
+
+function markActive() {
+  const today = dayKey();
+  if (state.lastDay !== today) {
+    const yesterday = dayKey(-1);
+    if (state.lastDay === yesterday) state.streak++;
+    else state.streak = 1;
+    state.lastDay = today;
+  }
+  saveState();
+}
+
+function getLevel() { return Math.floor(state.xp / 100) + 1; }
+
+function unitProgress(unit) {
+  let total = 0, done = 0;
+  for (const les of unit.lessons) {
+    for (let i = 0; i < les.puzzles.length; i++) {
+      total++;
+      if (state.solved[`${unit.id}/${les.id}/${i}`]) done++;
+    }
+  }
+  return { total, done, pct: total ? Math.round(done/total*100) : 0 };
+}
+
+function isUnitUnlocked(idx) {
+  if (UNITS[idx].open || UNITS[idx - 1].open) return true;
+  const prev = UNITS[idx - 1];
+  const p = unitProgress(prev);
+  return p.pct >= 60;
+}
+
+// ═══════════════════════════════════════════
+//  SOUND
+// ═══════════════════════════════════════════
+
+let audioCtx;
+function getAudioCtx() { if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+
+function playSound(type) {
+  try {
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    gain.gain.value = 0.12;
+    const t = ctx.currentTime;
+    switch(type) {
+      case 'move': osc.frequency.setValueAtTime(440,t); gain.gain.exponentialRampToValueAtTime(.001,t+.08); osc.start(t); osc.stop(t+.08); break;
+      case 'capture': osc.type='sawtooth'; osc.frequency.setValueAtTime(220,t); gain.gain.exponentialRampToValueAtTime(.001,t+.1); osc.start(t); osc.stop(t+.1); break;
+      case 'correct': osc.frequency.setValueAtTime(523,t); osc.frequency.setValueAtTime(659,t+.1); gain.gain.exponentialRampToValueAtTime(.001,t+.25); osc.start(t); osc.stop(t+.25); break;
+      case 'wrong': osc.frequency.setValueAtTime(200,t); gain.gain.exponentialRampToValueAtTime(.001,t+.15); osc.start(t); osc.stop(t+.15); break;
+      case 'win': osc.frequency.setValueAtTime(523,t); osc.frequency.setValueAtTime(659,t+.1); osc.frequency.setValueAtTime(784,t+.2); gain.gain.exponentialRampToValueAtTime(.001,t+.4); osc.start(t); osc.stop(t+.4); break;
+    }
+  } catch {}
+}
+
+// ═══════════════════════════════════════════
+//  BOARD RENDERING
+// ═══════════════════════════════════════════
+
+// U+FE0E stops systems from drawing the pawn as an emoji.
+const PIECE_CHAR = {k:'♚\uFE0E',q:'♛\uFE0E',r:'♜\uFE0E',b:'♝\uFE0E',n:'♞\uFE0E',p:'♟\uFE0E'};
+const PIECE_NAME = {k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'};
+
+let boardEl, boardState, boardFlipped = false, selectedSq = null, legalSqs = [], lastMove = null, boardClickCb = null;
+
+function renderBoard(container, chessState, flipped, onClick) {
+  boardState = chessState;
+  boardFlipped = flipped;
+  boardClickCb = onClick;
+  const focused = document.activeElement?.closest?.('.sq')?.dataset;
+  container.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'board';
+  boardEl = div;
+
+  const kingPos = findKing(chessState.board, chessState.turn);
+  const isKingInCheck = inCheck(chessState);
+
+  for (let ri = 0; ri < 8; ri++) {
+    for (let fi = 0; fi < 8; fi++) {
+      const r = flipped ? 7-ri : ri;
+      const f = flipped ? 7-fi : fi;
+      const sq = document.createElement('button');
+      const isLight = (r+f)%2===0;
+      sq.className = 'sq ' + (isLight?'light':'dark');
+      sq.dataset.r = r;
+      sq.dataset.f = f;
+
+      if (selectedSq && selectedSq[0]===r && selectedSq[1]===f) sq.classList.add('selected');
+      if (lastMove && ((lastMove[0]===r&&lastMove[1]===f)||(lastMove[2]===r&&lastMove[3]===f))) sq.classList.add('last-move');
+      if (isKingInCheck && kingPos && kingPos[0]===r && kingPos[1]===f) sq.classList.add('check');
+      if (legalSqs.some(m=>m.tr===r&&m.tf===f)) {
+        sq.classList.add(chessState.board[r][f] ? 'legal-capture' : 'legal');
+      }
+
+      const pc = chessState.board[r][f];
+      sq.setAttribute('aria-label', sq2uci(r, f) + (pc ? ` ${isW(pc) ? 'white' : 'black'} ${PIECE_NAME[pc.toLowerCase()]}` : ''));
+      if (pc) {
+        const span = document.createElement('span');
+        span.className = 'piece ' + (isW(pc) ? 'white' : 'black');
+        span.textContent = PIECE_CHAR[pc.toLowerCase()];
+        sq.appendChild(span);
+      }
+
+      // Coordinates
+      if (fi===0) { const c=document.createElement('span'); c.className='coord rank'; c.textContent=8-r; sq.appendChild(c); }
+      if (ri===7) { const c=document.createElement('span'); c.className='coord file'; c.textContent=String.fromCharCode(97+f); sq.appendChild(c); }
+
+      sq.addEventListener('click', () => handleBoardClick(r, f));
+      div.appendChild(sq);
+    }
+  }
+  container.appendChild(div);
+  if (focused) div.querySelector(`[data-r="${focused.r}"][data-f="${focused.f}"]`).focus();
+}
+
+function handleBoardClick(r, f) {
+  if (!boardClickCb) return;
+  const pc = boardState.board[r][f];
+
+  // If a piece is selected and clicking a legal target
+  if (selectedSq) {
+    const move = legalSqs.find(m => m.tr===r && m.tf===f);
+    if (move) {
+      selectedSq = null;
+      legalSqs = [];
+      boardClickCb(move);
+      return;
+    }
+  }
+
+  // Select own piece
+  if (pc && own(pc, boardState.turn)) {
+    selectedSq = [r, f];
+    legalSqs = movesFrom(boardState, r, f);
+    refreshBoard();
+    return;
+  }
+
+  selectedSq = null;
+  legalSqs = [];
+  refreshBoard();
+}
+
+function refreshBoard() {
+  if (boardEl && boardEl.parentElement) {
+    renderBoard(boardEl.parentElement, boardState, boardFlipped, boardClickCb);
+  }
+}
+
+function clearSelection() { selectedSq = null; legalSqs = []; }
+
+// ═══════════════════════════════════════════
+//  PUZZLE MODE
+// ═══════════════════════════════════════════
+
+let puzzleCtx = null;
+
+function startLesson(unit, lesson) {
+  puzzleCtx = { unit, lesson, idx:0, hearts:3, helped:false, chess:null, step:0, xpEarned:0 };
+  loadPuzzle();
+}
+
+const currentPuzzle = () => puzzleCtx.lesson.puzzles[puzzleCtx.idx];
+
+// Runs fn later unless the player has left or restarted the lesson.
+function puzzleLater(fn, ms) {
+  const ctx = puzzleCtx;
+  setTimeout(() => { if (puzzleCtx === ctx) fn(); }, ms);
+}
+
+function loadPuzzle() {
+  puzzleCtx.chess = parseFEN(currentPuzzle().fen);
+  puzzleCtx.step = 0;
+  puzzleCtx.helped = false;
+  lastMove = null;
+  clearSelection();
+  renderPuzzleScreen();
+  nextStep();
+}
+
+function setPuzzleMsg(text, cls = '') {
+  const msg = document.getElementById('puzzle-msg');
+  msg.textContent = text;
+  msg.className = 'puzzle-msg ' + cls;
+}
+
+function renderHearts() {
+  return [0,1,2].map(i => `<span class="heart${i<puzzleCtx.hearts?'':' empty'}">&hearts;</span>`).join('');
+}
+
+function renderPuzzleScreen() {
+  const { lesson, idx } = puzzleCtx;
+  document.getElementById('s-puzzle').innerHTML = `
+    <button class="back-btn" onclick="showLessons(currentUnit);showScreen('lessons')">&larr; Back</button>
+    <div class="puzzle-header">
+      <div style="font-size:.9rem;font-weight:600">${lesson.name}</div>
+      <div class="hearts">${renderHearts()}</div>
+    </div>
+    <div class="puzzle-progress"><div class="puzzle-progress-fill" style="width:${idx/lesson.puzzles.length*100}%"></div></div>
+    <div class="board-wrap" id="puzzle-board"></div>
+    <div class="puzzle-msg" id="puzzle-msg" role="status"></div>
+    <div style="text-align:center"><button class="hint-btn" id="hint-btn" onclick="showHint()">Hint</button></div>
+  `;
+  drawPuzzleBoard(false);
+}
+
+function drawPuzzleBoard(playable) {
+  renderBoard(document.getElementById('puzzle-board'), puzzleCtx.chess, currentPuzzle().color === 'b', playable ? onPuzzleMove : null);
+  document.getElementById('hint-btn').disabled = !playable;
+}
+
+function playPuzzleMove(move) {
+  const capture = isCapture(puzzleCtx.chess, move);
+  puzzleCtx.chess = applyMove(puzzleCtx.chess, move);
+  puzzleCtx.step++;
+  lastMove = [move.fr, move.ff, move.tr, move.tf];
+  clearSelection();
+  drawPuzzleBoard(false);
+  playSound(capture ? 'capture' : 'move');
+}
+
+function nextStep() {
+  const pz = currentPuzzle(), { chess, step } = puzzleCtx;
+  if (step >= pz.moves.length) { puzzleSolved(); return; }
+  if (chess.turn !== pz.color) {
+    puzzleLater(() => { playPuzzleMove(findMove(puzzleCtx.chess, pz.moves[step])); nextStep(); }, 700);
+    return;
+  }
+  drawPuzzleBoard(true);
+  if (pz.learn) { selectSolution(); setPuzzleMsg(pz.notes[step]); }
+  else if (pz.notes) setPuzzleMsg('Now from memory: what comes next?');
+  else setPuzzleMsg(`${pz.color === 'w' ? 'White' : 'Black'} to move. Find the best move!`);
+}
+
+// Highlights the right piece and, in guided lines, only its correct target.
+function selectSolution() {
+  const pz = currentPuzzle(), move = findMove(puzzleCtx.chess, pz.moves[puzzleCtx.step]);
+  selectedSq = [move.fr, move.ff];
+  legalSqs = pz.learn ? [move] : movesFrom(puzzleCtx.chess, move.fr, move.ff);
+  refreshBoard();
+}
+
+function onPuzzleMove(move) {
+  const pz = currentPuzzle();
+  // Some mates have more than one solution; any checkmate counts.
+  const mates = inCheckmate(applyMove(puzzleCtx.chess, move));
+  if (move2uci(move) !== pz.moves[puzzleCtx.step] && !(mates && !pz.notes)) { puzzleWrong(); return; }
+  playPuzzleMove(move);
+  if (mates) { puzzleSolved(); return; }
+  if (!pz.learn) setPuzzleMsg('✓ Good move!', 'correct');
+  nextStep();
+}
+
+function puzzleSolved() {
+  const { unit, lesson, idx, helped } = puzzleCtx;
+  playSound('correct');
+  setPuzzleMsg('✓ Correct!', 'correct');
+  const xp = helped ? 10 : 15;
+  puzzleCtx.xpEarned += xp;
+  state.xp += xp;
+  state.puzzlesSolved++;
+  state.solved[`${unit.id}/${lesson.id}/${idx}`] = true;
+  markActive();
+  showXPPopup(xp);
+  puzzleLater(() => {
+    puzzleCtx.idx++;
+    if (puzzleCtx.idx >= lesson.puzzles.length) lessonComplete();
+    else loadPuzzle();
+  }, 1200);
+}
+
+function puzzleWrong() {
+  const { unit, lesson } = puzzleCtx;
+  playSound('wrong');
+  clearSelection();
+  if (currentPuzzle().learn) { selectSolution(); return; }
+  puzzleCtx.helped = true;
+  puzzleCtx.hearts--;
+  document.querySelector('.hearts').innerHTML = renderHearts();
+  setPuzzleMsg('✗ Not quite. Try again!', 'wrong');
+  drawPuzzleBoard(puzzleCtx.hearts > 0);
+  if (puzzleCtx.hearts <= 0) {
+    puzzleLater(() => showCelebration('Lesson Failed', 'You ran out of hearts. Try again!', 'Retry', () => startLesson(unit, lesson)), 800);
+  }
+}
+
+function showHint() {
+  puzzleCtx.helped = true;
+  selectSolution();
+  if (!currentPuzzle().learn) setPuzzleMsg('💡 Move the highlighted piece');
+}
+
+function lessonComplete() {
+  const { unit, xpEarned } = puzzleCtx;
+  playSound('win');
+  showCelebration('Lesson Complete!', `+${xpEarned} XP earned`, 'Continue', () => { showLessons(unit); showScreen('lessons'); });
+}
+
+// ═══════════════════════════════════════════
+//  BOT / PLAY MODE (Stockfish)
+// ═══════════════════════════════════════════
+
+let stockfish = null, sfLoading = null, sfQueue = Promise.resolve();
+let gameCtx = null, playAs = 'w';
+
+function loadStockfish() {
+  sfLoading ??= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'stockfish-src.js';
+    s.onload = res;
+    s.onerror = () => rej(new Error('stockfish-src.js did not load'));
+    document.head.appendChild(s);
+  }).then(() => new Promise((res, rej) => {
+    const w = new Worker(URL.createObjectURL(new Blob([STOCKFISH_SRC], {type:'application/javascript'})));
+    w.onerror = rej;
+    w.onmessage = e => { if (e.data === 'uciok') { stockfish = w; res(); } };
+    w.postMessage('uci');
+  })).catch(e => { sfLoading = null; throw e; });
+  return sfLoading;
+}
+
+// Searches run one at a time so a reply is never matched to the wrong position.
+function sfBestMove(fen, bot) {
+  return sfQueue = sfQueue.then(() => new Promise(res => {
+    stockfish.onmessage = e => { if (String(e.data).startsWith('bestmove')) res(e.data.split(' ')[1]); };
+    stockfish.postMessage(`setoption name Skill Level value ${bot.skill}`);
+    stockfish.postMessage('position fen ' + fen);
+    stockfish.postMessage(`go depth ${bot.depth} movetime 3000`);
+  }));
+}
+
+async function startGame(bot) {
+  const ctx = gameCtx = { bot, chess:parseFEN(START_FEN), playerColor:playAs, gameOverMsg:null, seen:{}, lastMove:null };
+  countPosition(ctx);
+  if (!stockfish) {
+    showScreen('game');
+    document.getElementById('s-game').innerHTML = '<div class="loading"><div class="spinner"></div><p style="margin-top:12px">Loading Stockfish engine...</p></div>';
+    try { await loadStockfish(); }
+    catch (e) {
+      console.error('Stockfish load failed:', e);
+      if (gameCtx !== ctx) return;
+      gameCtx = null;
+      document.getElementById('s-game').innerHTML = '<div class="empty-state"><p>Could not load the chess engine.</p><button class="hint-btn" onclick="showScreen(\'bots\')">Back</button></div>';
+      return;
+    }
+    if (gameCtx !== ctx || !gameVisible()) return;
+  }
+  showScreen('game');
+}
+
+const gameVisible = () => document.getElementById('s-game').classList.contains('active');
+
+function renderGameScreen() {
+  const ctx = gameCtx;
+  if (!ctx || !stockfish) return;
+  const isOver = ctx.gameOverMsg;
+  const playerTurn = ctx.chess.turn === ctx.playerColor;
+  lastMove = ctx.lastMove;
+  clearSelection();
+
+  document.getElementById('s-game').innerHTML = `
+    <button class="back-btn" onclick="resignGame()">&larr; ${isOver ? 'Back' : 'Resign'}</button>
+    <div class="game-top">
+      <span class="player-icon">${ctx.bot.emoji}</span>
+      <span class="player-name">${ctx.bot.name} (${ctx.bot.rating})</span>
+    </div>
+    <div class="board-wrap" id="game-board"></div>
+    <div class="game-top">
+      <span class="player-icon">👤</span>
+      <span class="player-name">You</span>
+    </div>
+    <div class="game-status" id="game-status" role="status">
+      ${isOver || (playerTurn ? 'Your move' : '<span class="thinking">Thinking...</span>')}
+    </div>
+    ${isOver ? `<div class="game-buttons">
+      <button class="btn-rematch" onclick="startGame(gameCtx.bot)">Rematch</button>
+      <button class="btn-new" onclick="gameCtx=null;showScreen('bots')">New Opponent</button>
+    </div>` : ''}
+  `;
+  renderBoard(document.getElementById('game-board'), ctx.chess, ctx.playerColor === 'b', !isOver && playerTurn ? playGameMove : null);
+  if (!playerTurn && !isOver) makeBotMove();
+}
+
+function playGameMove(move) {
+  const ctx = gameCtx, capture = isCapture(ctx.chess, move);
+  ctx.chess = applyMove(ctx.chess, move);
+  ctx.lastMove = [move.fr, move.ff, move.tr, move.tf];
+  countPosition(ctx);
+  playSound(capture ? 'capture' : 'move');
+  const draw = drawReason(ctx);
+  if (draw || gameOver(ctx.chess)) endGame(draw);
+  else renderGameScreen();
+}
+
+async function makeBotMove() {
+  const ctx = gameCtx, s = ctx.chess, moves = legalMoves(s);
+  const uci = Math.random() < ctx.bot.blunder
+    ? await new Promise(res => setTimeout(res, 500, move2uci(moves[Math.floor(Math.random()*moves.length)])))
+    : await sfBestMove(toFEN(s), ctx.bot);
+  // The player may have resigned, restarted or switched tabs while the bot was thinking.
+  if (gameCtx !== ctx || ctx.chess !== s || ctx.gameOverMsg || !gameVisible()) return;
+  playGameMove(findMove(s, uci));
+}
+
+function countPosition(ctx) {
+  const key = toFEN(ctx.chess).split(' ').slice(0, 4).join(' ');
+  return ctx.seen[key] = (ctx.seen[key] || 0) + 1;
+}
+
+function drawReason(ctx) {
+  const s = ctx.chess;
+  if (inCheckmate(s)) return null;
+  if (inStalemate(s)) return 'Stalemate';
+  if (s.half >= 100) return '50-move rule';
+  if (Object.values(ctx.seen).some(n => n >= 3)) return 'Threefold repetition';
+  const extra = s.board.flat().filter(p => p && p.toLowerCase() !== 'k');
+  if (!extra.length || (extra.length === 1 && 'nb'.includes(extra[0].toLowerCase()))) return 'Insufficient material';
+  return null;
+}
+
+function endGame(draw) {
+  const ctx = gameCtx;
+  state.gamesPlayed++;
+  if (draw) {
+    ctx.gameOverMsg = `Draw: ${draw}`;
+    saveState();
+  } else if (ctx.chess.turn !== ctx.playerColor) {
+    ctx.gameOverMsg = 'You win! 🎉';
+    state.botWins[ctx.bot.id] = (state.botWins[ctx.bot.id]||0) + 1;
+    state.xp += 25;
+    markActive();
+    playSound('win');
+    showXPPopup(25);
+  } else {
+    ctx.gameOverMsg = 'You lost. Better luck next time!';
+    saveState();
+    playSound('wrong');
+  }
+  renderGameScreen();
+}
+
+function resignGame() {
+  if (gameCtx.gameOverMsg) { gameCtx = null; showScreen('bots'); return; }
+  gameCtx.gameOverMsg = 'You resigned';
+  state.gamesPlayed++;
+  saveState();
+  renderGameScreen();
+}
+
+// ═══════════════════════════════════════════
+//  SCREENS
+// ═══════════════════════════════════════════
+
+function showScreen(name) {
+  if (name !== 'puzzle') puzzleCtx = null;
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('s-'+name).classList.add('active');
+
+  // Handle nav active state
+  const tabMap = {home:'home',lessons:'home',puzzle:'home',bots:'bots',game:'bots',profile:'profile'};
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tabMap[name]));
+
+  if (name === 'home') renderHomeScreen();
+  if (name === 'bots') renderBotScreen();
+  if (name === 'profile') renderProfileScreen();
+  if (name === 'game') renderGameScreen();
+}
+
+function renderHomeScreen() {
+  const el = document.getElementById('s-home');
+  el.innerHTML = `
+    <div class="header">
+      <h1>♛ Chess Trainer</h1>
+      <div class="stats-row">
+        <div class="stat streak">🔥 ${state.streak}</div>
+        <div class="stat xp">⚡ ${state.xp} XP</div>
+      </div>
+    </div>
+    ${UNITS.map((u, i) => {
+      const p = unitProgress(u);
+      const unlocked = isUnitUnlocked(i);
+      return `
+        <div class="unit${unlocked?'':' locked'}" onclick="${unlocked?`showLessons(UNITS[${i}]);showScreen('lessons')`:''}" style="--uc:${u.color}">
+          <div class="unit-top">
+            <div class="unit-icon" style="background:${u.color}22;color:${u.color}">${u.icon}</div>
+            <div class="unit-info">
+              <h3>${u.name}${!unlocked?' 🔒':''}</h3>
+              <p>${u.desc}</p>
+            </div>
+            <div style="font-size:.85rem;color:${u.color};font-weight:700">${p.pct}%</div>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${p.pct}%;background:${u.color}"></div></div>
+        </div>
+      `;
+    }).join('')}
+  `;
+}
+
+let currentUnit = null;
+function showLessons(unit) {
+  currentUnit = unit;
+  const el = document.getElementById('s-lessons');
+  const p = unitProgress(unit);
+  el.innerHTML = `
+    <button class="back-btn" onclick="showScreen('home')">&larr; Back</button>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+      <div class="unit-icon" style="background:${unit.color}22;color:${unit.color};font-size:1.6rem;width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center">${unit.icon}</div>
+      <div><h2 style="font-size:1.2rem">${unit.name}</h2><p style="font-size:.8rem;color:var(--text2)">${p.done}/${p.total} complete</p></div>
+    </div>
+    ${unit.lessons.map((les, li) => {
+      const done = les.puzzles.every((_, pi) => state.solved[`${unit.id}/${les.id}/${pi}`]);
+      const count = les.puzzles.filter((_, pi) => state.solved[`${unit.id}/${les.id}/${pi}`]).length;
+      return `
+        <div class="lesson-item${done?' done':''}" onclick="startLessonUI(${UNITS.indexOf(unit)}, ${li})">
+          <div class="lesson-dot">${done?'✓':li+1}</div>
+          <div class="lesson-info">
+            <h4>${les.name}</h4>
+            <p>${count}/${les.puzzles.length} complete</p>
+          </div>
+        </div>
+      `;
+    }).join('')}
+  `;
+}
+
+window.startLessonUI = function(unitIdx, lesIdx) {
+  startLesson(UNITS[unitIdx], UNITS[unitIdx].lessons[lesIdx]);
+  showScreen('puzzle');
+};
+
+function renderBotScreen() {
+  const el = document.getElementById('s-bots');
+  el.innerHTML = `
+    <div class="header">
+      <h1>♟ Play vs Bots</h1>
+    </div>
+    <p style="font-size:.85rem;color:var(--text2);margin-bottom:16px">Works offline, powered by Stockfish. Ratings are approximate.</p>
+    <div class="game-buttons" style="margin-bottom:16px">
+      ${[['w','White'],['b','Black']].map(([c,n]) => `<button class="${playAs===c?'btn-new':'btn-rematch'}" aria-pressed="${playAs===c}" onclick="playAs='${c}';renderBotScreen()">Play ${n}</button>`).join('')}
+    </div>
+    ${BOTS.map((b, i) => {
+      const wins = state.botWins[b.id] || 0;
+      return `
+        <div class="bot-card" onclick="startGame(BOTS[${i}])">
+          <div class="bot-avatar">${b.emoji}</div>
+          <div class="bot-info">
+            <h3>${b.name}</h3>
+            <p>${b.desc}${wins?` · ${wins} win${wins>1?'s':''}`:''}</p>
+          </div>
+          <div class="bot-rating">${b.rating}</div>
+        </div>
+      `;
+    }).join('')}
+  `;
+}
+
+function renderProfileScreen() {
+  const el = document.getElementById('s-profile');
+  const level = getLevel();
+  const xpInLevel = state.xp % 100;
+  el.innerHTML = `
+    <div class="header"><h1>Profile</h1></div>
+    <div class="profile-card">
+      <div class="profile-level">${level}</div>
+      <div class="profile-label">Level</div>
+      <div style="margin-top:12px"><div class="progress-bar" style="height:8px"><div class="progress-fill" style="width:${xpInLevel}%"></div></div></div>
+      <div class="profile-xp">${state.xp} XP · ${xpInLevel}/100 to next level</div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="val" style="color:var(--gold)">🔥 ${state.streak}</div><div class="label">Day Streak</div></div>
+      <div class="stat-box"><div class="val" style="color:var(--primary)">${state.puzzlesSolved}</div><div class="label">Puzzles Solved</div></div>
+      <div class="stat-box"><div class="val" style="color:var(--blue)">${state.gamesPlayed}</div><div class="label">Games Played</div></div>
+      <div class="stat-box"><div class="val" style="color:var(--accent)">${Object.values(state.botWins).reduce((a,b)=>a+b,0)}</div><div class="label">Bot Wins</div></div>
+    </div>
+    <div style="margin-top:24px;text-align:center">
+      <button class="hint-btn" onclick="if(confirm('Reset all progress?')){localStorage.removeItem('${LS_KEY}');loadState();renderProfileScreen();}">Reset Progress</button>
+    </div>
+  `;
+}
+
+// ═══════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════
+
+function showXPPopup(xp) {
+  const div = document.createElement('div');
+  div.className = 'xp-popup';
+  div.textContent = `+${xp} XP`;
+  document.body.appendChild(div);
+  setTimeout(() => div.remove(), 900);
+}
+
+function showCelebration(title, text, btnText, onClick) {
+  const div = document.createElement('div');
+  div.className = 'celebration';
+  div.innerHTML = `<h2>${title}</h2><p>${text}</p><button>${btnText}</button>`;
+  div.querySelector('button').addEventListener('click', () => { div.remove(); onClick(); });
+  document.body.appendChild(div);
+}
+
+// ═══════════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════════
+
+document.querySelectorAll('nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    if (tab === 'home') showScreen('home');
+    else if (tab === 'bots') showScreen(gameCtx ? 'game' : 'bots');
+    else if (tab === 'profile') showScreen('profile');
+  });
+});
+
+// ═══════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════
+
+loadState();
+renderHomeScreen();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
